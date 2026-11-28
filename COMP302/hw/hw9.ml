@@ -642,7 +642,8 @@ let rec subst ((d, z) : exp * ident) (e : exp) : exp =
 let eval_test_helper_tests : (exp * exp option) list = [
   (Var "x", None);
   (ConstI 5, Some (ConstI 5));
-  (PrimBop (ConstI 5, Minus, ConstI 5), Some (ConstI 0))
+  (PrimBop (ConstI 5, Minus, ConstI 5), Some (ConstI 0));
+  ( (Apply ((Fn ("x", Some (Arrow(Int,Int)), PrimBop (Var "x", Plus, ConstI 1) )),  ConstI 4)) , Some (ConstI 5))
 ]
 
 let rec eval (e : exp) : exp =
@@ -670,17 +671,30 @@ let rec eval (e : exp) : exp =
       end
 
   | ConstB _ -> e
-  | If (e', e1, e2) -> raise NotImplemented
+  | If (e', e1, e2) -> 
+        (match eval e' with
+        | ConstB b -> if b then eval e1 else eval e2
+        | _ -> raise EvaluationStuck)
 
   | Comma (e1, e2) -> Comma (eval e1, eval e2)
-  | LetComma (x, y, e1, e2) -> raise NotImplemented
+  | LetComma (x, y, e1, e2) -> 
+        (match eval e1 with
+        | Comma (vx, vy) ->
+            let e2' = subst (vx, x) (subst (vy, y) e2) in
+            eval e2'
+        | _ -> raise EvaluationStuck)
 
-  | Fn (x, tOpt, e') -> raise NotImplemented
-  | Apply (e1, e2) -> raise NotImplemented
+  | Fn (x, tOpt, e') -> Fn (x, tOpt, e')
+  | Apply (e1, e2) ->
+        (match eval e1 with
+        | Fn (x, tOpt, e1') -> 
+            let v2 = eval e2 in
+            eval (subst (v2, x) e1')
+        | _ -> raise EvaluationStuck)
 
-  | Rec (f, tOpt, e') -> raise NotImplemented
+  | Rec (f, tOpt, e') -> eval (subst (Rec (f, tOpt, e'), f) e')
 
-  | Let (x, e1, e2) -> raise NotImplemented
+  | Let (x, e1, e2) -> eval (subst (eval e1, x) e2)
   | Var _ -> raise EvaluationStuck
 
 (** DO NOT Change This Definition *)

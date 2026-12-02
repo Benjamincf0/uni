@@ -26,7 +26,7 @@ VGA_draw_line_ASM:
     loop1:
     // while (y1 <= y2)
     cmp r5, r7
-    bgt loop1End
+    bgt drawlineEnd
 
     mov r0, r4 // x
     mov r1, r5 // y
@@ -36,14 +36,10 @@ VGA_draw_line_ASM:
     
     b loop1
 
-    loop1End:
-    pop {r4-r9, lr}
-    bx lr
-
     // else if (y1 == y2)
     y1_y2:
     cmp r5, r7
-    bne loop2End // else return;
+    bne drawlineEnd // else return;
 
     // if (x1 > x2) swap(x1, x2);
     cmp r4, r6
@@ -52,7 +48,7 @@ VGA_draw_line_ASM:
     movgt r6, r8
     loop2:
     cmp r4, r6
-    bgt loop2End
+    bgt drawlineEnd
 
     mov r0, r4 // x
     mov r1, r5 // y
@@ -62,7 +58,7 @@ VGA_draw_line_ASM:
 
     b loop2
 
-    loop2End:
+    drawlineEnd:
     pop {r4-r9, lr}
     bx lr
 

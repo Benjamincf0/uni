@@ -62,9 +62,59 @@ VGA_draw_line_ASM:
     pop {r4-r9, lr}
     bx lr
 
+// void GoL_draw_grid_ASM(short c);
+// pre-- R0: color
+// post- Draws the 16x12 grid lines in color c over the whole screen.
 GoL_draw_grid_ASM:
+    push {r4-r6, lr}
+    mov r4, r0 // color
+    push {r4}
+
+    mov r5, #0 // let x = 0;
+    grid_loopx:
+    // while (x < 320)
+    cmp r5, #320
+    bgt grid_loopxEnd
+
+    mov r0, r5
+    mov r1, #0
+    mov r2, r5
+    mov r3, #239
+    bl VGA_draw_line_ASM
+
+    add r5, #20 // x += 20
+    b grid_loopx
+    grid_loopxEnd:
+
+    mov r5, #0 // let y = 0;
+    grid_loopy:
+    // while (y < 240)
+    cmp r5, #240
+    bgt grid_loopyEnd
+
+    mov r0, #0
+    mov r1, r5
+    mov r2, #319
+    mov r3, r5
+    bl VGA_draw_line_ASM
+
+    add r5, #20 // y += 20
+    b grid_loopy
+    grid_loopyEnd:
+    pop {r4}
+    pop {r4-r6, pc}
+
+// pre-- R0: x1
+// pre-- R1: y1
+// pre-- R2: x2
+// pre-- R3: y2
+// pre-- [sp]: color c
+// post- Draws a rect from (x1,y1) to (x2,y2) inclusive.
 VGA_draw_rect_ASM:
+    
+
 GoL_fill_gridxy_ASM:
+
 GoL_draw_board_ASM:
 
 // VGA driver functions

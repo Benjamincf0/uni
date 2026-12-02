@@ -4,6 +4,128 @@ _start:
 end:
         b       end
 @ TODO: Insert VGA driver functions here.
+
+.equ VGA_PIXEL_ADDR, 0xc8000000
+.equ VGA_CHAR_ADDR, 0xc9000000
+// void VGA_draw_point_ASM(int x, int y, short c);
+// pre-- R0: x coordinate
+// pre-- R1: y coordinate
+// pre-- R2: color (first 16 bits)
+// post- If (x, y) is in bounds, the pixel at (x, y) is set to that color.
+VGA_draw_point_ASM:
+        // 0 <= x < 320
+        cmp r0, #0
+        bxlt lr
+        cmp r0, #320
+        bxge lr
+
+        // 0 <= y < 240
+        cmp r1, #0
+        bxlt lr
+        cmp r1, #240
+        bxge lr
+
+        // addr = base_addr + 1024*y + 2*x
+        lsl r0, r0, #1
+        lsl r1, r1, #10
+        ldr r3, =VGA_PIXEL_ADDR
+
+        add r3, r3, r1
+        add r3, r3, r0
+
+        strh r2, [r3]
+        bx lr
+
+// void VGA_clear_pixelbuff_ASM();
+// post- Sets each pixel to 0
+VGA_clear_pixelbuff_ASM:
+        // iterate and paint each pixel black.
+        push {r4, r5, lr, r6}
+        mov r2, #0 // color=black
+
+        mov r5, #0 // y
+        outerLoop2: // while (y < 240)
+        cmp r5, #240
+        bge outerLoopEnd2
+
+        mov r4, #0 // x
+        innerLoop2: // while (x < 320)
+        cmp r4, #320
+        bge innerLoopEnd2
+
+        mov r0, r4 // pass x
+        mov r1, r5 // pass y
+        bl VGA_draw_point_ASM
+
+        add r4, r4, #1 // x++;
+        b innerLoop2
+
+        innerLoopEnd2:
+        add r5, r5, #1 // y++;
+        b outerLoop2
+        outerLoopEnd2:
+        pop {r4, r5, lr, r6}
+        bx lr
+
+
+// void VGA_write_char_ASM(int x, int y, char c);
+// pre-- R0: x coordinate
+// pre-- R1: y coordinate
+// pre-- R2: char in ASCII
+// post- If (x, y) is in bounds, the char at (x, y) is set to that ASCII.
+VGA_write_char_ASM:
+        // 0 <= x < 80
+        cmp r0, #0
+        bxlt lr
+        cmp r0, #80
+        bxge lr
+
+        // 0 <= y < 60
+        cmp r1, #0
+        bxlt lr
+        cmp r1, #60
+        bxge lr
+
+        // addr = base_addr | (2^7)*y | x
+        lsl r1, r1, #7
+        ldr r3, =VGA_CHAR_ADDR
+
+        orr r3, r3, r1
+        orr r3, r3, r0
+
+        strb r2, [r3]
+        bx lr
+
+// void VGA_clear_charbuff_ASM();
+VGA_clear_charbuff_ASM:
+        // iterate and paint each char black.
+        push {r4, r5, lr, r6}
+        mov r2, #0 // color=black
+
+        mov r5, #0 // y
+        outerLoop: // while (y < 60)
+        cmp r5, #60
+        bge outerLoopEnd
+
+        mov r4, #0 // x
+        innerLoop: // while (x < 80)
+        cmp r4, #80
+        bge innerLoopEnd
+
+        mov r0, r4 // pass x
+        mov r1, r5 // pass y
+        bl VGA_write_char_ASM
+
+        add r4, r4, #1 // x++;
+        b innerLoop
+
+        innerLoopEnd:
+        add r5, r5, #1 // y++;
+        b outerLoop
+        outerLoopEnd:
+        pop {r4, r5, lr, r6}
+        bx lr
+        
 draw_test_screen:
         push    {r4, r5, r6, r7, r8, r9, r10, lr}
         bl      VGA_clear_pixelbuff_ASM

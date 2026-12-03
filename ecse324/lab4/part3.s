@@ -1,3 +1,18 @@
+.global _start
+_start:
+        bl VGA_clear_pixelbuff_ASM
+        mvn a1, #0 // converts to #ffffffff
+        bl GoL_draw_grid_ASM
+        mov a1, #40 // x1
+        mov a2, #40 // y1
+        mov a3, #100 // x2
+        mvn a4, #0 // color
+        push {a4}
+        mov a4, #100 // y2
+        bl VGA_draw_rect_ASM
+end:
+        b       end
+
 // helpers
 // pre-- R0: x1
 // pre-- R1: y1
@@ -111,7 +126,36 @@ GoL_draw_grid_ASM:
 // pre-- [sp]: color c
 // post- Draws a rect from (x1,y1) to (x2,y2) inclusive.
 VGA_draw_rect_ASM:
-    
+    push {v1-v7, lr}
+    mov v1, a1 // x1
+    mov v2, a2 // y1
+    mov v3, a3 // x2
+    mov v4, a4 // y2
+    ldr v5, [sp, #32] // color 32 bytes from top of stack.
+
+    mov v6, v1 // x_i
+    rect_outerLoop:
+    cmp v6, v3
+    bgt rect_outerLoopEnd
+
+    mov v7, v2 // y_i
+    rect_innerLoop:
+    cmp v7, v4
+    bgt rect_innerLoopEnd
+
+    mov a1, v6
+    mov a2, v7
+    mov a3, v5
+    bl VGA_draw_point_ASM
+
+    add v7, #1
+    b rect_innerLoop
+    rect_innerLoopEnd:
+
+    add v6, #1
+    b rect_outerLoop
+    rect_outerLoopEnd:
+    pop {v1-v7, pc}
 
 GoL_fill_gridxy_ASM:
 

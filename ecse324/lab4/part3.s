@@ -10,46 +10,24 @@ _start:
         // push {a4}
         // mov a4, #100 // y2
         // bl VGA_draw_rect_ASM
-        mov a1, #2
-        mov a2, #4
-        mvn a3, #0
-        bl VGA_fill_gridxy_ASM
+        bl GoL_draw_board_ASM
 end:
         b       end
 
-// pre-- a1: x
-// pre-- a2: y
-// pre-- a3: char color c
-// post- fills in a specified grid location (x, y), 0 ≤ x < 16, 0 ≤ y < 12, with color c.
-VGA_fill_gridxy_ASM:
-    cmp a1, #0
-    bxlt lr
-    cmp a1, #16
-    bxge lr
-
-    cmp a2, #0
-    bxlt lr
-    cmp a2, #12
-    bxge lr
-
-    push {v1-v3, lr}
-
-    mov v1, a1 // x
-    mov v2, a2 // y
-    mov v3, a3 // color c
-    
-    mov ip, #20
-    mul a1, v1, ip // x1 = x * 20
-    add a3, a1, #20 // x2 = x1 + 20
-
-    mul a2, v2, ip // y1 = y * 20
-    add a4, a2, #20 // y2 = y1 + 20
-
-    push {v3}
-    bl VGA_draw_rect_ASM
-    pop {v3}
-
-    pop {v1-v3, pc}
+GoLBoard:
+// x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
+.byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 0
+.byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
+.byte 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 2
+.byte 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 3
+.byte 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 4
+.byte 0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0 // 5
+.byte 0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0 // 6
+.byte 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 7
+.byte 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 8
+.byte 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
+.byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
+.byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
 
 // pre-- R0: x1
 // pre-- R1: y1
@@ -194,9 +172,74 @@ VGA_draw_rect_ASM:
     rect_outerLoopEnd:
     pop {v1-v7, pc}
 
+// pre-- a1: x
+// pre-- a2: y
+// pre-- a3: char color c
+// post- fills in a specified grid location (x, y), 0 ≤ x < 16, 0 ≤ y < 12, with color c.
 GoL_fill_gridxy_ASM:
+    cmp a1, #0
+    bxlt lr
+    cmp a1, #16
+    bxge lr
+
+    cmp a2, #0
+    bxlt lr
+    cmp a2, #12
+    bxge lr
+
+    push {v1-v3, lr}
+
+    mov v1, a1 // x
+    mov v2, a2 // y
+    mov v3, a3 // color c
+    
+    mov ip, #20
+    mul a1, v1, ip // x1 = x * 20
+    add a3, a1, #20 // x2 = x1 + 20
+
+    mul a2, v2, ip // y1 = y * 20
+    add a4, a2, #20 // y2 = y1 + 20
+
+    push {v3}
+    bl VGA_draw_rect_ASM
+    pop {v3}
+
+    pop {v1-v3, pc}
+
 
 GoL_draw_board_ASM:
+    push {v1-v4, lr}
+    mov v2, #0 // y
+    mvn v3, #0 // color
+    ldr v4, =GoLBoard // base addr
+    
+    GoL_draw_board_outer_loop:
+    cmp v2, #12
+    bge GoL_draw_board_outer_loop_end
+
+    mov v1, #0 // x
+    GoL_draw_board_inner_loop:
+    cmp v1, #16
+    bge GoL_draw_board_inner_loop_end
+
+    mov a1, v1 // x
+    mov a2, v2 // y
+    // mov a3, v3 // color
+    mov ip, #16
+    mla a3, v2, ip, v1 // a3 = y*20+x
+    ldrb a3, [v4, a3]
+    cmp a3, #1
+    mov a3, v3 // color
+    bleq GoL_fill_gridxy_ASM // fill the cell if its 1.
+
+    add v1, #1
+    b GoL_draw_board_inner_loop
+    GoL_draw_board_inner_loop_end:
+
+    add v2, #1
+    b GoL_draw_board_outer_loop
+    GoL_draw_board_outer_loop_end:
+    pop {v1-v4, pc}
 
 // VGA driver functions
 .equ VGA_PIXEL_ADDR, 0xc8000000

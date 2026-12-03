@@ -3,6 +3,7 @@ _start:
         bl VGA_clear_pixelbuff_ASM
         mvn a1, #0 // converts to #ffffffff
         bl GoL_draw_grid_ASM
+        bl GoL_draw_board_ASM
         // mov a1, #40 // x1
         // mov a2, #40 // y1
         // mov a3, #100 // x2
@@ -26,7 +27,6 @@ GoL_state_update:
     ldr v4, =GoL_char_buff
 
     GoL_state_update_loop:
-
 
     switch:
     // str key to &a1
@@ -80,10 +80,8 @@ GoL_state_update:
     bne case_break_char
 
     // toggle
-    mov a1, v2
-    mov a2, v3
-    mvn a3, #0
-    bl GoL_fill_gridxy_ASM
+    mov a1, v2 // cursor_x
+    mov a2, v3 // cursor_y
     bl GoL_toggle_board_cell
 
     b switch_end_nobreak
@@ -101,6 +99,40 @@ GoL_state_update:
 
     GoL_state_update_loop_end:
     pop {v1-v3, lr}
+
+// GoL_toggle_board_cell(int x, int y)
+// pre-- a1: x
+// pre-- a2: y
+// post- a1: success/fail (0 or 1)
+GoL_toggle_board_cell:
+    cmp a1, #0
+    bxlt lr
+    cmp a1, #16
+    bxge lr
+
+    cmp a2, #0
+    bxlt lr
+    cmp a2, #12
+    bxge lr
+
+    push {v1-v5, lr}
+    ldr v1, =GoLBoard // base addr
+    
+    mov ip, #16
+    mla v2, a2, ip, a1 // offset = y*16+x
+    ldrb a4, [v1, v2] // state = *(base+offset)
+    eor v3, a4, #1 // v3 = !state
+    cmp v3, #1
+    mov a3, #0 // color = black
+    mvneq a3, #0 // if (cell_on) color = white
+
+    // pre-- a1: x
+    // pre-- a2: y
+    // pre-- a3: char color c
+    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
+    cmp v3, #1
+    strb v3, [v1, v2]
+    pop {v1-v5, pc}
 
 GoLBoard:
 // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y

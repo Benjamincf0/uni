@@ -94,6 +94,16 @@ GoL_state_update:
     switch_end_nobreak:
     mov v1, #0
     switch_end:
+    // clamp x and y
+    cmp v2, #0
+    movlt v2, #0
+    cmp v2, #16
+    movge v2, #15
+
+    cmp v3, #0
+    movlt v3, #0
+    cmp v3, #12
+    movge v3, #11
 
     b GoL_state_update_loop
 
@@ -315,10 +325,12 @@ GoL_fill_gridxy_ASM:
     
     mov ip, #20
     mul a1, v1, ip // x1 = x * 20
-    add a3, a1, #20 // x2 = x1 + 20
+    add a3, a1, #19 // x2 = x1 + 20
+    add a1, a1, #1
 
     mul a2, v2, ip // y1 = y * 20
-    add a4, a2, #20 // y2 = y1 + 20
+    add a4, a2, #19 // y2 = y1 + 20
+    add a2, a2, #1
 
     push {v3}
     bl VGA_draw_rect_ASM

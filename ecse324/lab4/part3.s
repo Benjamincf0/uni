@@ -10,9 +10,97 @@ _start:
         // push {a4}
         // mov a4, #100 // y2
         // bl VGA_draw_rect_ASM
-        bl GoL_draw_board_ASM
+        bl GoL_state_update
 end:
         b       end
+
+GoL_char_buff: .word 0
+
+GoL_state_update:
+    push {v1-v3, lr}
+
+    mov v1, #0 // break_char = false
+
+    mov v2, #6 // cursor_x
+    mov v3, #6 // cursor_y
+    ldr v4, =GoL_char_buff
+
+    GoL_state_update_loop:
+
+
+    switch:
+    // str key to &a1
+    // int read_PS2_data_ASM(char *data);
+    // pre-- R0: char* data
+    // post- 
+    mov a1, v4 // a1 = &buff
+    bl read_PS2_data_ASM
+    cmp a1, #0 // if returns 0 -> do nothing
+    beq switch_end
+    ldr a1, [v4] // load char code.
+
+    // if (break_char) ignore this char.
+    cmp v1, #0
+    bne switch_end_nobreak
+
+    case_w:
+    cmp a1, #0x1d // match a1 with WKey
+    bne case_a
+
+    // y--;
+    sub v3, #1
+
+    b switch_end_nobreak
+    case_a:
+    cmp a1, #0x1c
+    bne case_s
+
+    // x--;
+    sub v2, #1
+
+    b switch_end_nobreak
+    case_s:
+    cmp a1, #0x1b
+    bne case_d
+
+    // y++;
+    add v3, #1
+
+    b switch_end_nobreak
+    case_d:
+    cmp a1, #0x23
+    bne case_space
+
+    // x++;
+    add v2, #1
+
+    b switch_end_nobreak
+    case_space:
+    cmp a1, #0x29
+    bne case_break_char
+
+    // toggle
+    mov a1, v2
+    mov a2, v3
+    mvn a3, #0
+    bl GoL_fill_gridxy_ASM
+    bl GoL_toggle_board_cell
+
+    b switch_end_nobreak
+    case_break_char:
+    cmp a1, #0xf0
+    bne switch_end_nobreak
+    mov v1, #1 // break_char = true
+
+    b switch_end
+    switch_end_nobreak:
+    mov v1, #0
+    switch_end:
+
+    b GoL_state_update_loop
+
+    GoL_state_update_loop_end:
+    pop {v1-v3, lr}
 
 GoLBoard:
 // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y

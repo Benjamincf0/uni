@@ -3,17 +3,54 @@ _start:
         bl VGA_clear_pixelbuff_ASM
         mvn a1, #0 // converts to #ffffffff
         bl GoL_draw_grid_ASM
-        mov a1, #40 // x1
-        mov a2, #40 // y1
-        mov a3, #100 // x2
-        mvn a4, #0 // color
-        push {a4}
-        mov a4, #100 // y2
-        bl VGA_draw_rect_ASM
+        // mov a1, #40 // x1
+        // mov a2, #40 // y1
+        // mov a3, #100 // x2
+        // mvn a4, #0 // color
+        // push {a4}
+        // mov a4, #100 // y2
+        // bl VGA_draw_rect_ASM
+        mov a1, #2
+        mov a2, #4
+        mvn a3, #0
+        bl VGA_fill_gridxy_ASM
 end:
         b       end
 
-// helpers
+// pre-- a1: x
+// pre-- a2: y
+// pre-- a3: char color c
+// post- fills in a specified grid location (x, y), 0 ≤ x < 16, 0 ≤ y < 12, with color c.
+VGA_fill_gridxy_ASM:
+    cmp a1, #0
+    bxlt lr
+    cmp a1, #16
+    bxge lr
+
+    cmp a2, #0
+    bxlt lr
+    cmp a2, #12
+    bxge lr
+
+    push {v1-v3, lr}
+
+    mov v1, a1 // x
+    mov v2, a2 // y
+    mov v3, a3 // color c
+    
+    mov ip, #20
+    mul a1, v1, ip // x1 = x * 20
+    add a3, a1, #20 // x2 = x1 + 20
+
+    mul a2, v2, ip // y1 = y * 20
+    add a4, a2, #20 // y2 = y1 + 20
+
+    push {v3}
+    bl VGA_draw_rect_ASM
+    pop {v3}
+
+    pop {v1-v3, pc}
+
 // pre-- R0: x1
 // pre-- R1: y1
 // pre-- R2: x2

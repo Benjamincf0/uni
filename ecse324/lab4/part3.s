@@ -82,12 +82,20 @@ GoL_state_update:
     b switch_end_nobreak
     case_space:
     cmp a1, #0x29
-    bne case_break_char
+    bne case_n
 
     // toggle
     mov a1, v2 // cursor_x
     mov a2, v3 // cursor_y
     bl GoL_toggle_board_cell
+
+    b switch_end_nobreak
+    case_n:
+    cmp a1, #0x31
+    bne case_break_char
+
+    // advance 1 timestep
+    bl GoL_advance
 
     b switch_end_nobreak
     case_break_char:
@@ -119,7 +127,191 @@ GoL_state_update:
     b GoL_state_update_loop
 
     GoL_state_update_loop_end:
-    pop {v1-v4, lr}
+    pop {v1-v4, pc}
+
+GoL_advance:
+    push {v1-v5, lr}
+    mov v1, #0 // x
+
+    GoL_advance_loop:
+    cmp v1, #16
+    bge GoL_advance_loop_end
+
+    mov v2, #0 // y
+    GoL_advance_inner_loop:
+    cmp v2, #12
+    bge GoL_advance_inner_loop_end
+
+    // read cell state
+    mov a1, v1
+    mov a2, v2
+    bl GoL_read_gridxy_ASM // a1 = status
+    mov v3, a1 // status
+    
+    // count neighbours
+    mov a1, v1
+    mov a2, v2
+    bl GoL_count_neighbours // a1 = neighbour count
+    mov v4, a1 // neighbor count
+
+    // EXECUTE RULES
+    tst v3, #1 // if (status)
+    beq GoL_advance_inactive
+    // cell is active
+
+    // rule 1
+    cmp v4, #0
+    beq apply_rule_1
+    cmp v4, #1
+    bne else_rule_1
+    apply_rule_1:
+    // next status already 0
+    b end_of_rules
+    else_rule_1:
+    // rule 2
+    cmp v4, #2
+    beq apply_rule_2
+    cmp v4, #3
+    bne else_rule_2
+    apply_rule_2:
+    mov a1, v1
+    mov a2, v2
+    mov a3, #1
+    bl GoL_set_board_next_status
+    b end_of_rules
+    else_rule_2:
+    // rule 3
+    cmp v4, #4
+    bge apply_rule_3
+    bne else_rule_3
+    apply_rule_3:
+    // next status already 0
+    b end_of_rules
+    else_rule_3:
+    GoL_advance_inactive: // else:
+    // cell is inactive
+    cmp v4, #3
+    beq apply_rule_4
+    bne end_of_rules
+    // rule 4
+    apply_rule_4:
+    mov a1, v1
+    mov a2, v2
+    mov a3, #1
+    bl GoL_set_board_next_status
+    b end_of_rules
+
+    end_of_rules:
+    
+    add v2, #1
+    b GoL_advance_inner_loop
+    GoL_advance_inner_loop_end:
+    add v1, #1
+    b GoL_advance_loop
+    GoL_advance_loop_end:
+
+
+    ldr v3, =GoLBoard
+    // set the next status as current status.
+    // lsr the GoLBoard
+    mov v1, #0
+    GoL_advance_loop2:
+    cmp v1, #16
+    bge GoL_advance_loop2_end
+
+    mov v2, #0
+    GoL_advance_inner_loop2:
+    cmp v2, #12
+    bge GoL_advance_inner_loop2_end
+
+    mov ip, #16
+    mla a2, v2, ip, v1 // offset = y*16+x
+    ldrb a1, [v3, a2] // state = *(base+offset)
+    lsr a1, a1, #1
+    strb a1, [v3, a2] // state = *(base+offset)
+
+    add v2, #1
+    b GoL_advance_inner_loop2
+    GoL_advance_inner_loop2_end:
+    add v1, #1
+    b GoL_advance_loop2
+    GoL_advance_loop2_end:
+
+    // update board
+    bl GoL_draw_board_ASM
+
+    pop {v1-v5, pc}
+
+
+// pre-- a1: x (int)
+// pre-- a2: y (int)
+// pre-- a3: next_status (int)
+GoL_set_board_next_status:
+    push {v1-v4, lr}
+    ldr v1, =GoLBoard // base addr
+
+    mov v2, a1 // x
+    mov v3, a2 // y
+    mov v4, a3 // next_status
+
+    bl GoL_read_gridxy_ASM
+    // next_status = cur_status || (next_status << 1)
+    orr v4, a1, v4, lsl #1
+
+    mov ip, #16
+    mla a2, v3, ip, v2 // offset = y*16+x
+    strb v4, [v1, a2] // GoLBoard[x][y] = next_status
+
+    pop {v1-v4, pc}
+
+// pre-- a1: x (int)
+// pre-- a2: y (int)
+// post- a1: count (int)
+GoL_count_neighbours:
+    push {v1-v5, lr}
+    
+    add v1, a1, #1 // xf
+    add v2, a2, #1 // yf
+    mov v3, #0 // count
+
+    sub v4, v1, #2 // x=x0
+    GoL_count_neighbours_loop:
+    cmp v4, v1
+    bgt GoL_count_neighbours_loop_end
+
+    sub v5, v2, #2 // y=y0
+    GoL_count_neighbours_inner_loop:
+    cmp v5, v2
+    bgt GoL_count_neighbours_inner_loop_end
+
+    // if (x == y == 3) continue;
+    sub ip, v1, #1
+    cmp v4, ip
+    bne GoL_count_neighbours_else // if x != 3
+    sub ip, v2, #1
+    cmp v5, ip
+    bne GoL_count_neighbours_else // if y != 3
+    b GoL_count_neighbours_continue // continue
+    GoL_count_neighbours_else:
+    
+    // status = GoL_read_gridxy_ASM(x,y)
+    mov a1, v4
+    mov a2, v5
+    bl GoL_read_gridxy_ASM
+    tst a3, #1
+    addne v3, v3, a1 // count += status
+
+    GoL_count_neighbours_continue:
+    add v5, v5, #1
+    b GoL_count_neighbours_inner_loop
+    GoL_count_neighbours_inner_loop_end:
+
+    add v4, v4, #1
+    b GoL_count_neighbours_loop
+    GoL_count_neighbours_loop_end:
+
+    mov a1, v3 // return count;
+    pop {v1-v5, pc}
 
 // GoL_draw_cursor_cell(int x, int y)
 // pre-- a1: x
@@ -205,10 +397,12 @@ GoL_toggle_board_cell:
     strb v3, [v1, v2]
     pop {v1-v5, pc}
 
-// pre-- a1: x
-// pre-- a2: y
+// pre-- a1: x (int)
+// pre-- a2: y (int)
 // post- a1: state (bool)
+// post- a3: success (bool)
 GoL_read_gridxy_ASM:
+    mov a3, #0 // success = false
     cmp a1, #0
     bxlt lr
     cmp a1, #16
@@ -224,10 +418,11 @@ GoL_read_gridxy_ASM:
     mov ip, #16
     mla a2, a2, ip, a1 // offset = y*16+x
     ldrb a1, [a3, a2] // state = *(base+offset)
-
+    and a1, a1, #1 // ensure we only read bit 0
+    mov a3, #1 // success = true
     bx lr
 
-GoLBoard:
+GoLBoard: // bit 0 is current state. bit 1 is next state.
 // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
 .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 0
 .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
@@ -444,8 +639,9 @@ GoL_draw_board_ASM:
     mla a3, v2, ip, v1 // a3 = y*20+x
     ldrb a3, [v4, a3]
     cmp a3, #1
-    mov a3, v3 // color
-    bleq GoL_fill_gridxy_ASM // fill the cell if its 1.
+    moveq a3, v3 // color
+    movne a3, #0 // color
+    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
 
     add v1, #1
     b GoL_draw_board_inner_loop

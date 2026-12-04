@@ -1,16 +1,22 @@
+// ECSE 324 Lab 4, Part 3: Game of Life
+// Collaborators: None
+//
+// All working:
+// - VGA + PS/2 drivers from parts 1 and 2
+// - lines, the 16x12 grid, rectangles, filling a grid cell
+// - board setup and drawing
+// - cursor starts at (0,0), WASD moves it (stays on the board),
+//   space toggles the cell under it
+// - n advances one generation
+//
+// The board is one byte per cell. During an update, bit 1 holds the
+// next state, then everything gets shifted down into bit 0.
 .global _start
 _start:
         bl VGA_clear_pixelbuff_ASM
         mvn a1, #0 // converts to #ffffffff
         bl GoL_draw_grid_ASM
         bl GoL_draw_board_ASM
-        // mov a1, #40 // x1
-        // mov a2, #40 // y1
-        // mov a3, #100 // x2
-        // mvn a4, #0 // color
-        // push {a4}
-        // mov a4, #100 // y2
-        // bl VGA_draw_rect_ASM
         bl GoL_state_update
 end:
         b       end
@@ -23,17 +29,15 @@ GoL_state_update:
 
     mov v1, #0 // break_char = false
 
-    mov v2, #6 // cursor_x
-    mov v3, #6 // cursor_y
+    // init cursor at 0,0
+    mov v2, #0 // cursor_x
+    mov v3, #0 // cursor_y
     ldr v4, =GoL_char_buff
 
     GoL_state_update_loop:
 
     switch:
-    // str key to &a1
-    // int read_PS2_data_ASM(char *data);
-    // pre-- R0: char* data
-    // post- 
+    // poll the keyboard: read_PS2_data_ASM(&GoL_char_buff)
     mov a1, v4 // a1 = &buff
     bl read_PS2_data_ASM
     cmp a1, #0 // if returns 0 -> do nothing
@@ -129,6 +133,8 @@ GoL_state_update:
     GoL_state_update_loop_end:
     pop {v1-v4, pc}
 
+// void GoL_advance()
+// post- Advances the board one generation (pass 1 writes next states into bit 1, pass 2 shifts them into bit 0), then redraws the board.
 GoL_advance:
     push {v1-v5, lr}
     mov v1, #0 // x
@@ -255,12 +261,12 @@ GoL_set_board_next_status:
     mov v4, a3 // next_status
 
     bl GoL_read_gridxy_ASM
-    // next_status = cur_status || (next_status << 1)
+    // board byte = cur_status | (next_status << 1)
     orr v4, a1, v4, lsl #1
 
     mov ip, #16
     mla a2, v3, ip, v2 // offset = y*16+x
-    strb v4, [v1, a2] // GoLBoard[x][y] = next_status
+    strb v4, [v1, a2] // GoLBoard[y][x] = byte
 
     pop {v1-v4, pc}
 
@@ -284,13 +290,13 @@ GoL_count_neighbours:
     cmp v5, v2
     bgt GoL_count_neighbours_inner_loop_end
 
-    // if (x == y == 3) continue;
+    // skip the centre cell: if (i == x && j == y) continue;
     sub ip, v1, #1
     cmp v4, ip
-    bne GoL_count_neighbours_else // if x != 3
+    bne GoL_count_neighbours_else // i != x
     sub ip, v2, #1
     cmp v5, ip
-    bne GoL_count_neighbours_else // if y != 3
+    bne GoL_count_neighbours_else // j != y
     b GoL_count_neighbours_continue // continue
     GoL_count_neighbours_else:
     
@@ -313,10 +319,10 @@ GoL_count_neighbours:
     mov a1, v3 // return count;
     pop {v1-v5, pc}
 
-// GoL_draw_cursor_cell(int x, int y)
+// void GoL_draw_cursor_cell(int x, int y)
 // pre-- a1: x
 // pre-- a2: y
-// post- a1: success/fail (0 or 1)
+// post- Fills cell (x, y) with the cursor colour (cursor_color_on if the cell is active, cursor_color_off if not).
 cursor_color_on: .word 0xAD5E
 cursor_color_off: .word 0x3334
 GoL_draw_cursor_cell:
@@ -335,9 +341,10 @@ GoL_draw_cursor_cell:
     // pre-- a3: char color c
     mov a1, v1
     mov a2, v2
-    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
+    bl GoL_fill_gridxy_ASM // draw the cursor tile
     pop {v1-v2,pc}
 
+// remove_cursor_helper: GoL_remove_cursor(cursor_x = v2, cursor_y = v3)
 remove_cursor_helper:
     push {lr}
     mov a1, v2
@@ -363,10 +370,10 @@ GoL_remove_cursor:
     bl GoL_fill_gridxy_ASM
     pop {v1-v2, pc}
 
-// GoL_toggle_board_cell(int x, int y)
+// void GoL_toggle_board_cell(int x, int y)
 // pre-- a1: x
 // pre-- a2: y
-// post- a1: success/fail (0 or 1)
+// post- If (x, y) is on the board, flips GoLBoard[y][x] and redraws the cell (white if active, black if not).
 GoL_toggle_board_cell:
     cmp a1, #0
     bxlt lr
@@ -392,9 +399,8 @@ GoL_toggle_board_cell:
     // pre-- a1: x
     // pre-- a2: y
     // pre-- a3: char color c
-    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
-    cmp v3, #1
-    strb v3, [v1, v2]
+    bl GoL_fill_gridxy_ASM // redraw the cell in its new state
+    strb v3, [v1, v2] // GoLBoard[y][x] = !state
     pop {v1-v5, pc}
 
 // pre-- a1: x (int)
@@ -515,8 +521,10 @@ GoL_draw_grid_ASM:
     bgt grid_loopxEnd
 
     mov r0, r5
+    cmp r0, #320
+    moveq r0, #319 // last line goes on the right edge
     mov r1, #0
-    mov r2, r5
+    mov r2, r0
     mov r3, #239
     bl VGA_draw_line_ASM
 
@@ -530,10 +538,12 @@ GoL_draw_grid_ASM:
     cmp r5, #240
     bgt grid_loopyEnd
 
-    mov r0, #0
     mov r1, r5
+    cmp r1, #240
+    moveq r1, #239 // last line goes on the bottom edge
+    mov r0, #0
     mov r2, #319
-    mov r3, r5
+    mov r3, r1
     bl VGA_draw_line_ASM
 
     add r5, #20 // y += 20
@@ -603,12 +613,16 @@ GoL_fill_gridxy_ASM:
     
     mov ip, #20
     mul a1, v1, ip // x1 = x * 20
-    add a3, a1, #19 // x2 = x1 + 20
-    add a1, a1, #1
+    add a3, a1, #19 // x2 = x*20 + 19
+    add a1, a1, #1 // x1 = x*20 + 1 (skip the grid line)
+    cmp v1, #15
+    subeq a3, a3, #1 // last column: keep the right border line
 
     mul a2, v2, ip // y1 = y * 20
-    add a4, a2, #19 // y2 = y1 + 20
-    add a2, a2, #1
+    add a4, a2, #19 // y2 = y*20 + 19
+    add a2, a2, #1 // y1 = y*20 + 1
+    cmp v2, #11
+    subeq a4, a4, #1 // last row: keep the bottom border line
 
     push {v3}
     bl VGA_draw_rect_ASM
@@ -617,6 +631,8 @@ GoL_fill_gridxy_ASM:
     pop {v1-v3, pc}
 
 
+// void GoL_draw_board_ASM()
+// post- Fills every cell (x, y) white if GoLBoard[y][x] == 1, black otherwise.
 GoL_draw_board_ASM:
     push {v1-v4, lr}
     mov v2, #0 // y
@@ -636,12 +652,12 @@ GoL_draw_board_ASM:
     mov a2, v2 // y
     // mov a3, v3 // color
     mov ip, #16
-    mla a3, v2, ip, v1 // a3 = y*20+x
+    mla a3, v2, ip, v1 // a3 = y*16+x
     ldrb a3, [v4, a3]
     cmp a3, #1
     moveq a3, v3 // color
     movne a3, #0 // color
-    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
+    bl GoL_fill_gridxy_ASM // white if active, black if not
 
     add v1, #1
     b GoL_draw_board_inner_loop
@@ -687,7 +703,7 @@ VGA_draw_point_ASM:
 // post- Sets each pixel to 0
 VGA_clear_pixelbuff_ASM:
         // iterate and paint each pixel black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -711,7 +727,7 @@ VGA_clear_pixelbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop2
         outerLoopEnd2:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
 
 
@@ -747,7 +763,7 @@ VGA_write_char_ASM:
 // void VGA_clear_charbuff_ASM();
 VGA_clear_charbuff_ASM:
         // iterate and paint each char black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -771,16 +787,15 @@ VGA_clear_charbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop
         outerLoopEnd:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
 // end of vga display driver
 
-@ TODO: insert PS/2 driver here.
 // DE1-SoC keyboard driver functions
 .equ KBRD_ADDR, 0xff200100
 // int read_PS2_data_ASM(char *data);
 // pre-- R0: char* data
-// post- 
+// post- If RVALID is set, *data = the next byte from the PS/2 FIFO and R0 = 1; otherwise R0 = 0.
 read_PS2_data_ASM:
         // check RVALID
         ldr r1, =KBRD_ADDR

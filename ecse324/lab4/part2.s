@@ -4,7 +4,6 @@ _start:
 end:
         b       end
 
-@ TODO: copy VGA driver here.
 // VGA driver functions
 .equ VGA_PIXEL_ADDR, 0xc8000000
 // void VGA_draw_point_ASM(int x, int y, short c);
@@ -40,7 +39,7 @@ VGA_draw_point_ASM:
 // post- Sets each pixel to 0
 VGA_clear_pixelbuff_ASM:
         // iterate and paint each pixel black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -64,7 +63,7 @@ VGA_clear_pixelbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop2
         outerLoopEnd2:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
 
 
@@ -100,7 +99,7 @@ VGA_write_char_ASM:
 // void VGA_clear_charbuff_ASM();
 VGA_clear_charbuff_ASM:
         // iterate and paint each char black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -124,16 +123,15 @@ VGA_clear_charbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop
         outerLoopEnd:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
 // end of vga display driver
 
-@ TODO: insert PS/2 driver here.
 // DE1-SoC keyboard driver functions
 .equ KBRD_ADDR, 0xff200100
 // int read_PS2_data_ASM(char *data);
 // pre-- R0: char* data
-// post- 
+// post- If RVALID is set, *data = the next byte from the PS/2 FIFO and R0 = 1; otherwise R0 = 0.
 read_PS2_data_ASM:
         // check RVALID
         ldr r1, =KBRD_ADDR

@@ -3,7 +3,6 @@ _start:
         bl      draw_test_screen
 end:
         b       end
-@ TODO: Insert VGA driver functions here.
 
 .equ VGA_PIXEL_ADDR, 0xc8000000
 .equ VGA_CHAR_ADDR, 0xc9000000
@@ -40,7 +39,7 @@ VGA_draw_point_ASM:
 // post- Sets each pixel to 0
 VGA_clear_pixelbuff_ASM:
         // iterate and paint each pixel black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -64,7 +63,7 @@ VGA_clear_pixelbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop2
         outerLoopEnd2:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
 
 
@@ -99,7 +98,7 @@ VGA_write_char_ASM:
 // void VGA_clear_charbuff_ASM();
 VGA_clear_charbuff_ASM:
         // iterate and paint each char black.
-        push {r4, r5, lr, r6}
+        push {r4-r6, lr}
         mov r2, #0 // color=black
 
         mov r5, #0 // y
@@ -123,7 +122,7 @@ VGA_clear_charbuff_ASM:
         add r5, r5, #1 // y++;
         b outerLoop
         outerLoopEnd:
-        pop {r4, r5, lr, r6}
+        pop {r4-r6, lr}
         bx lr
         
 draw_test_screen:

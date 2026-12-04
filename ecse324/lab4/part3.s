@@ -17,8 +17,9 @@ end:
 
 GoL_char_buff: .word 0
 
+// GoL game loop.
 GoL_state_update:
-    push {v1-v3, lr}
+    push {v1-v4, lr}
 
     mov v1, #0 // break_char = false
 
@@ -48,6 +49,7 @@ GoL_state_update:
     bne case_a
 
     // y--;
+    bl remove_cursor_helper
     sub v3, #1
 
     b switch_end_nobreak
@@ -56,6 +58,7 @@ GoL_state_update:
     bne case_s
 
     // x--;
+    bl remove_cursor_helper
     sub v2, #1
 
     b switch_end_nobreak
@@ -64,6 +67,7 @@ GoL_state_update:
     bne case_d
 
     // y++;
+    bl remove_cursor_helper
     add v3, #1
 
     b switch_end_nobreak
@@ -72,6 +76,7 @@ GoL_state_update:
     bne case_space
 
     // x++;
+    bl remove_cursor_helper
     add v2, #1
 
     b switch_end_nobreak
@@ -94,21 +99,77 @@ GoL_state_update:
     switch_end_nobreak:
     mov v1, #0
     switch_end:
-    // clamp x and y
+    // clamp x
     cmp v2, #0
     movlt v2, #0
     cmp v2, #16
     movge v2, #15
 
+    // clamp y
     cmp v3, #0
     movlt v3, #0
     cmp v3, #12
     movge v3, #11
 
+    // draw cursor
+    mov a1, v2
+    mov a2, v3
+    bl GoL_draw_cursor_cell
+
     b GoL_state_update_loop
 
     GoL_state_update_loop_end:
-    pop {v1-v3, lr}
+    pop {v1-v4, lr}
+
+// GoL_draw_cursor_cell(int x, int y)
+// pre-- a1: x
+// pre-- a2: y
+// post- a1: success/fail (0 or 1)
+cursor_color_on: .word 0xAD5E
+cursor_color_off: .word 0x3334
+GoL_draw_cursor_cell:
+    push {v1-v2, lr}
+
+    mov v1, a1
+    mov v2, a2
+
+    bl GoL_read_gridxy_ASM
+    tst a1, #1
+    ldrne a3, =cursor_color_on
+    ldreq a3, =cursor_color_off
+    ldr a3, [a3]
+    // pre-- a1: x
+    // pre-- a2: y
+    // pre-- a3: char color c
+    mov a1, v1
+    mov a2, v2
+    bl GoL_fill_gridxy_ASM // fill the cell if its 1.
+    pop {v1-v2,pc}
+
+remove_cursor_helper:
+    push {lr}
+    mov a1, v2
+    mov a2, v3
+    bl GoL_remove_cursor
+    pop {pc}
+
+// pre-- a1: x
+// pre-- a2: y
+// post- : removed cursor from cell x,y
+GoL_remove_cursor:
+    push {v1-v2, lr}
+    mov v1, a1
+    mov v2, a2
+
+    bl GoL_read_gridxy_ASM
+    tst a1, #1 // status == 1
+
+    mov a1, v1
+    mov a2, v2
+    moveq a3, #0
+    mvnne a3, #0
+    bl GoL_fill_gridxy_ASM
+    pop {v1-v2, pc}
 
 // GoL_toggle_board_cell(int x, int y)
 // pre-- a1: x
@@ -143,6 +204,28 @@ GoL_toggle_board_cell:
     cmp v3, #1
     strb v3, [v1, v2]
     pop {v1-v5, pc}
+
+// pre-- a1: x
+// pre-- a2: y
+// post- a1: state (bool)
+GoL_read_gridxy_ASM:
+    cmp a1, #0
+    bxlt lr
+    cmp a1, #16
+    bxge lr
+
+    cmp a2, #0
+    bxlt lr
+    cmp a2, #12
+    bxge lr
+
+    ldr a3, =GoLBoard // base addr
+
+    mov ip, #16
+    mla a2, a2, ip, a1 // offset = y*16+x
+    ldrb a1, [a3, a2] // state = *(base+offset)
+
+    bx lr
 
 GoLBoard:
 // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
